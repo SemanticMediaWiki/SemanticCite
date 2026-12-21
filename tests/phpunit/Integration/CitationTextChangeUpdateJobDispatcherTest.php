@@ -2,9 +2,14 @@
 
 namespace SCI\Tests\Integration;
 
+use MediaWiki\Context\RequestContext;
+use MediaWiki\Title\Title;
+use SCI\CacheKeyProvider;
 use SCI\HookRegistry;
 use SCI\Options;
+use SMW\DataItems\WikiPage;
 use SMW\Tests\SMWIntegrationTestCase;
+use SMW\Tests\Utils\UtilityFactory;
 use Wikimedia\ObjectCache\HashBagOStuff;
 use Wikimedia\Rdbms\IExpression;
 use Wikimedia\Rdbms\LikeValue;
@@ -12,6 +17,7 @@ use Wikimedia\Timestamp\ConvertibleTimestamp;
 
 /**
  * @covers \SCI\CitationTextChangeUpdateJobDispatcher
+ * @covers \SCI\CachedReferenceListOutputRenderer
  * @group semantic-cite
  * @group Database
  *
@@ -19,14 +25,18 @@ use Wikimedia\Timestamp\ConvertibleTimestamp;
  */
 class CitationTextChangeUpdateJobDispatcherTest extends SMWIntegrationTestCase {
 
+	private HashBagOStuff $cache;
+
 	protected function setUp(): void {
 		parent::setUp();
 
 		$this->testEnvironment->tearDown();
 
+		$this->cache = new HashBagOStuff();
+
 		$hookRegistry = new HookRegistry(
 			$this->getStore(),
-			new HashBagOStuff(),
+			$this->cache,
 			new Options( [
 				'numberOfReferenceListColumns' => 1,
 				'browseLinkToCitationResource' => false,
@@ -54,6 +64,21 @@ class CitationTextChangeUpdateJobDispatcherTest extends SMWIntegrationTestCase {
 		$this->runJobs( [ 'minJobs' => 0 ] );
 
 		$this->assertGreaterThan( '20260101000000', $this->touchedOf( 'CitingPage' ) );
+	}
+
+	public function testCitingPageShowsChangedCitationTextAfterAViewDuringTheChangeCachedTheOldOne(): void {
+		$this->editPage( 'ViewedCitationSource', '{{#scite:Foo|type=text|citation text=First}}' );
+		$this->editPage( 'ViewedCitingPage', '[[CiteRef::Foo]]' );
+		$this->runJobs( [ 'minJobs' => 0 ] );
+		$this->setTouchedOf( 'ViewedCitingPage', '20260101000000' );
+		$this->referenceListOf( 'ViewedCitingPage' );
+		$referenceListWithOldText = $this->cache->get( $this->referenceListCacheKeyOf( 'ViewedCitingPage' ) );
+
+		$this->editPage( 'ViewedCitationSource', '{{#scite:Foo|type=text|citation text=Second}}' );
+		$this->runJobs( [ 'minJobs' => 0 ] );
+		$this->cache->set( $this->referenceListCacheKeyOf( 'ViewedCitingPage' ), $referenceListWithOldText );
+
+		$this->assertStringContainsString( 'Second', $this->referenceListOf( 'ViewedCitingPage' ) );
 	}
 
 	public function testSelfCitingPageWithCitationTextDifferingPerParseLeavesNoJobsQueued(): void {
@@ -84,6 +109,28 @@ class CitationTextChangeUpdateJobDispatcherTest extends SMWIntegrationTestCase {
 		$this->runJobs( [ 'minJobs' => 0 ] );
 
 		$this->assertGreaterThan( '20260101000000', $this->earliestTouchedOfCitingPages() );
+	}
+
+	private function referenceListOf( string $pageName ): string {
+		$this->getStore()->clear();
+		$this->getServiceContainer()->getLinkCache()->clear();
+
+		$title = Title::newFromText( $pageName );
+		UtilityFactory::getInstance()->newPageReader()->getEditInfo( $title );
+
+		$context = new RequestContext();
+		$context->setTitle( $title );
+		$text = '';
+		$this->getServiceContainer()->getHookContainer()->run( 'OutputPageBeforeHTML', [ $context->getOutput(), &$text ] );
+
+		return $text;
+	}
+
+	private function referenceListCacheKeyOf( string $pageName ): string {
+		$cacheKeyProvider = new CacheKeyProvider();
+		$cacheKeyProvider->setCachePrefix( 'foo' );
+
+		return $cacheKeyProvider->getCacheKeyForReferenceList( WikiPage::newFromText( $pageName )->getHash() );
 	}
 
 	private function setTouchedOfCitingPages( string $timestamp ): void {
