@@ -37,6 +37,8 @@ class CitationTextChangeUpdateJobDispatcher {
 
 	private JobQueueGroup $jobQueueGroup;
 
+	private int $pagesPerJob;
+
 	/**
 	 * @var bool
 	 */
@@ -47,22 +49,21 @@ class CitationTextChangeUpdateJobDispatcher {
 	 *
 	 * @param Store $store
 	 * @param ReferenceBacklinksLookup $referenceBacklinksLookup
-	 * @param BagOStuff $cache
-	 * @param CacheKeyProvider $cacheKeyProvider
-	 * @param JobQueueGroup $jobQueueGroup
 	 */
 	public function __construct(
 		Store $store,
 		ReferenceBacklinksLookup $referenceBacklinksLookup,
 		BagOStuff $cache,
 		CacheKeyProvider $cacheKeyProvider,
-		JobQueueGroup $jobQueueGroup
+		JobQueueGroup $jobQueueGroup,
+		int $pagesPerJob
 	) {
 		$this->store = $store;
 		$this->referenceBacklinksLookup = $referenceBacklinksLookup;
 		$this->cache = $cache;
 		$this->cacheKeyProvider = $cacheKeyProvider;
 		$this->jobQueueGroup = $jobQueueGroup;
+		$this->pagesPerJob = $pagesPerJob;
 	}
 
 	/**
@@ -150,7 +151,7 @@ class CitationTextChangeUpdateJobDispatcher {
 		$citingPages = [];
 
 		foreach ( $dataItems as $dataItem ) {
-			$referenceBacklinks = $this->referenceBacklinksLookup->findReferenceBacklinksFor(
+			$referenceBacklinks = $this->referenceBacklinksLookup->findAllReferenceBacklinksFor(
 				$this->referenceBacklinksLookup->tryToFindCitationKeyFor( $dataItem )
 			);
 
@@ -163,16 +164,14 @@ class CitationTextChangeUpdateJobDispatcher {
 	}
 
 	/**
-	 * @param WikiPage $subject
 	 * @param WikiPage[] $citingPages
 	 */
 	private function refreshCitingPages( WikiPage $subject, array $citingPages ): void {
+		$cacheKeys = [];
 		$pages = [];
 
 		foreach ( $citingPages as $citingPage ) {
-			$this->cache->delete(
-				$this->cacheKeyProvider->getCacheKeyForReferenceList( $citingPage->getHash() )
-			);
+			$cacheKeys[] = $this->cacheKeyProvider->getCacheKeyForReferenceList( $citingPage->getHash() );
 
 			$title = $citingPage->getTitle();
 			$pageId = $title === null ? 0 : $title->getArticleID();
@@ -182,13 +181,12 @@ class CitationTextChangeUpdateJobDispatcher {
 			}
 		}
 
-		if ( $pages === [] ) {
-			return;
+		$this->cache->deleteMulti( $cacheKeys );
+
+		foreach ( array_chunk( $pages, $this->pagesPerJob, true ) as $pagesOfJob ) {
+			$this->jobQueueGroup->lazyPush(
+				new JobSpecification( 'htmlCacheUpdate', [ 'pages' => $pagesOfJob ], [], $subject->getTitle() )
+			);
 		}
-
-		$this->jobQueueGroup->lazyPush(
-			new JobSpecification( 'htmlCacheUpdate', [ 'pages' => $pages ], [], $subject->getTitle() )
-		);
 	}
-
 }

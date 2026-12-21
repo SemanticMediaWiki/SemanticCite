@@ -4,6 +4,7 @@ namespace SCI;
 
 use MediaWiki\Html\Html;
 use MediaWiki\SpecialPage\SpecialPage;
+use SMW\DataItems\Blob;
 use SMW\DataItems\Property;
 use SMW\DataItems\WikiPage;
 use SMW\DataModel\SemanticData;
@@ -166,6 +167,17 @@ class ReferenceBacklinksLookup {
 		}
 
 		return $this->store->getQueryResult( $query )->getResults();
+	}
+
+	/**
+	 * @return iterable<WikiPage>
+	 */
+	public function findAllReferenceBacklinksFor( ?Blob $key ): iterable {
+		if ( $key === null ) {
+			return [];
+		}
+
+		return $this->store->getPropertySubjects( new Property( PropertyRegistry::SCI_CITE_REFERENCE ), $key );
 	}
 
 }

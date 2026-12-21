@@ -2,6 +2,7 @@
 
 namespace SCI;
 
+use MediaWiki\MainConfigNames;
 use MediaWiki\MediaWikiServices;
 use SMW\DataItems\DataItem;
 use SMW\DataItems\WikiPage;
@@ -381,7 +382,8 @@ class HookRegistry {
 				$referenceBacklinksLookup,
 				$cache,
 				$cacheKeyProvider,
-				MediaWikiServices::getInstance()->getJobQueueGroup()
+				MediaWikiServices::getInstance()->getJobQueueGroup(),
+				MediaWikiServices::getInstance()->getMainConfig()->get( MainConfigNames::UpdateRowsPerJob )
 			);
 
 			$citationTextChangeUpdateJobDispatcher->setEnabledUpdateJobState(

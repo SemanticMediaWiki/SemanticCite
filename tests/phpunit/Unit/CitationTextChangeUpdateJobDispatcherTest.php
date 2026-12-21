@@ -113,7 +113,8 @@ class CitationTextChangeUpdateJobDispatcherTest extends \PHPUnit\Framework\TestC
 			$this->referenceBacklinksLookup,
 			$this->cache,
 			$this->cacheKeyProvider,
-			$this->createMock( JobQueueGroup::class )
+			$this->createMock( JobQueueGroup::class ),
+			300
 		);
 	}
 
@@ -144,7 +145,7 @@ class CitationTextChangeUpdateJobDispatcherTest extends \PHPUnit\Framework\TestC
 		$this->store->method( 'getConnection' )
 			->willReturn( $connection );
 
-		$this->referenceBacklinksLookup->method( 'findReferenceBacklinksFor' )
+		$this->referenceBacklinksLookup->method( 'findAllReferenceBacklinksFor' )
 			->willReturn( $citingPages );
 	}
 
