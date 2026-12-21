@@ -6,6 +6,8 @@ Not yet released.
 
 * Fixed `Special:FindCitableMetadata` and `Special:SpecialPages` failing to load on MediaWiki 1.47, and the
   deprecation warning on 1.46
+* Fixed pages citing their own or each other's citations updating each other without end: a changed citation text
+  now refreshes the reference lists of the citing pages instead of queueing update jobs for them
 
 ## 5.0.1
 

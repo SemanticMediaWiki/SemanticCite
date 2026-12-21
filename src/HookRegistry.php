@@ -2,6 +2,7 @@
 
 namespace SCI;
 
+use MediaWiki\MediaWikiServices;
 use SMW\DataItems\DataItem;
 use SMW\DataItems\WikiPage;
 use SMW\DataTypeRegistry;
@@ -372,12 +373,15 @@ class HookRegistry {
 		/**
 		 * @see https://www.semantic-mediawiki.org/wiki/Hooks#SMW::SQLStore::AfterDataUpdateComplete
 		 */
-		$this->handlers['SMW::SQLStore::AfterDataUpdateComplete'] = static function ( $store, $semanticData, $compositePropertyTableDiffIterator ) use ( $referenceBacklinksLookup, $options ) {
+		$this->handlers['SMW::SQLStore::AfterDataUpdateComplete'] = static function ( $store, $semanticData, $compositePropertyTableDiffIterator ) use ( $referenceBacklinksLookup, $cache, $cacheKeyProvider, $options ) {
 			$referenceBacklinksLookup->setStore( $store );
 
 			$citationTextChangeUpdateJobDispatcher = new CitationTextChangeUpdateJobDispatcher(
 				$store,
-				$referenceBacklinksLookup
+				$referenceBacklinksLookup,
+				$cache,
+				$cacheKeyProvider,
+				MediaWikiServices::getInstance()->getJobQueueGroup()
 			);
 
 			$citationTextChangeUpdateJobDispatcher->setEnabledUpdateJobState(
