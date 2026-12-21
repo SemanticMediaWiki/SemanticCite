@@ -13,8 +13,8 @@
   the page is purged
 - `$GLOBALS['scigEnabledStrictParserValidation']` whether a strict validation of input data for
   the `{{#scite:}}` parser should be carried out or not
-- `$GLOBALS['scigEnabledCitationTextChangeUpdateJob']` whether an update job should be dispatched
-  for changed citation text entities or not
+- `$GLOBALS['scigEnabledCitationTextChangeUpdateJob']` whether a changed citation text refreshes
+  the reference lists of the pages citing it or not
 
 ### Reference list
 

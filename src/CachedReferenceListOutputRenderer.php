@@ -218,21 +218,19 @@ class CachedReferenceListOutputRenderer {
 		);
 
 		$revId = $oldId != 0 ? $oldId : $this->contextInteractor->getTitle()->getLatestRevID();
+		$touched = $this->contextInteractor->getTitle()->getTouched();
 
 		// Create an individual hash for when loose references are used
 		$renderedReferenceListHash = md5( $this->getSubject()->getHash() . $references . $fingerprint );
 
 		$container = $this->cache->get( $key );
 
-		if ( is_array( $container ) ) {
-			// Match against revision, languageCode, and hash
-			if ( isset( $container['revId'] ) &&
-				$container['revId'] == $revId &&
-				isset( $container['text'][$lang][$renderedReferenceListHash] ) ) {
-				return $container['text'][$lang][$renderedReferenceListHash];
-			}
-		} else {
+		if ( !is_array( $container ) || ( $container['revId'] ?? null ) != $revId || ( $container['touched'] ?? null ) !== $touched ) {
 			$container = [];
+		}
+
+		if ( isset( $container['text'][$lang][$renderedReferenceListHash] ) ) {
+			return $container['text'][$lang][$renderedReferenceListHash];
 		}
 
 		$renderedReferenceList = $this->referenceListOutputRenderer->doRenderReferenceListFor(
@@ -246,6 +244,7 @@ class CachedReferenceListOutputRenderer {
 		}
 
 		$container['revId'] = $revId;
+		$container['touched'] = $touched;
 		$container['text'][$lang][$renderedReferenceListHash] = $renderedReferenceList;
 
 		$this->cache->set(

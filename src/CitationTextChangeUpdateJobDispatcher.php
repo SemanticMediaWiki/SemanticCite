@@ -2,16 +2,17 @@
 
 namespace SCI;
 
+use JobQueueGroup;
+use JobSpecification;
 use SMW\DataItems\Property;
 use SMW\DataItems\WikiPage;
-use SMW\HashBuilder;
-use SMW\Services\ServicesFactory as ApplicationFactory;
 use SMW\SQLStore\ChangeOp\ChangeOp;
 use SMW\Store;
+use Wikimedia\ObjectCache\BagOStuff;
 
 /**
- * If a citation text was altered then lookup related references on pages used
- * and schedule a dispatch update job.
+ * If a citation text was altered then lookup the pages that reference it,
+ * clear their cached reference list and purge their HTML caches.
  *
  * @license GPL-2.0-or-later
  * @since 1.0
@@ -21,29 +22,21 @@ use SMW\Store;
 class CitationTextChangeUpdateJobDispatcher {
 
 	/**
-	 * @var Store
-	 */
-	private $store;
-
-	/**
-	 * @var ReferenceBacklinksLookup
-	 */
-	private $referenceBacklinksLookup;
-
-	/**
 	 * @var bool
 	 */
 	private $enabledUpdateJobState = true;
 
 	/**
 	 * @since  1.0
-	 *
-	 * @param Store $store
-	 * @param ReferenceBacklinksLookup $referenceBacklinksLookup
 	 */
-	public function __construct( Store $store, ReferenceBacklinksLookup $referenceBacklinksLookup ) {
-		$this->store = $store;
-		$this->referenceBacklinksLookup = $referenceBacklinksLookup;
+	public function __construct(
+		private readonly Store $store,
+		private readonly ReferenceBacklinksLookup $referenceBacklinksLookup,
+		private readonly BagOStuff $cache,
+		private readonly CacheKeyProvider $cacheKeyProvider,
+		private readonly JobQueueGroup $jobQueueGroup,
+		private readonly int $pagesPerJob
+	) {
 	}
 
 	/**
@@ -76,18 +69,15 @@ class CitationTextChangeUpdateJobDispatcher {
 			$changeOp->getOrderedDiffByTable( $tableName )
 		);
 
-		if ( ( $jobList = $this->getDispatchableTargetList( $subjectIdList ) ) === [] ) {
+		if ( ( $citingPages = $this->findCitingPages( $subjectIdList ) ) === [] ) {
 			return false;
 		}
 
-		$updateDispatcherJob = ApplicationFactory::getInstance()->newJobFactory()->newUpdateDispatcherJob(
-			$subject->getTitle(),
-			[
-				'job-list' => $jobList
-			]
+		$this->store->getConnection( 'mw.db' )->onTransactionCommitOrIdle(
+			function () use ( $subject, $citingPages ) {
+				$this->refreshCitingPages( $subject, $citingPages );
+			}
 		);
-
-		$updateDispatcherJob->insert();
 
 		return true;
 	}
@@ -122,27 +112,54 @@ class CitationTextChangeUpdateJobDispatcher {
 		return $subjectIdList;
 	}
 
-	private function getDispatchableTargetList( array $subjectIdList ) {
+	/**
+	 * @return WikiPage[]
+	 */
+	private function findCitingPages( array $subjectIdList ): array {
 		if ( $subjectIdList === [] ) {
 			return [];
 		}
 
 		$dataItems = $this->store->getObjectIds()->getDataItemsFromList( $subjectIdList );
-		$referenceBacklinks = [];
+		$citingPages = [];
 
 		foreach ( $dataItems as $dataItem ) {
-			$referenceBacklinks += $this->referenceBacklinksLookup->findReferenceBacklinksFor(
+			$referenceBacklinks = $this->referenceBacklinksLookup->findAllReferenceBacklinksFor(
 				$this->referenceBacklinksLookup->tryToFindCitationKeyFor( $dataItem )
 			);
+
+			foreach ( $referenceBacklinks as $referenceBacklink ) {
+				$citingPages[$referenceBacklink->getHash()] = $referenceBacklink;
+			}
 		}
 
-		$targetBatch = [];
-
-		foreach ( $referenceBacklinks as $referenceBacklink ) {
-			$targetBatch[HashBuilder::getHashIdForDiWikiPage( $referenceBacklink )] = true;
-		}
-
-		return $targetBatch;
+		return $citingPages;
 	}
 
+	/**
+	 * @param WikiPage[] $citingPages
+	 */
+	private function refreshCitingPages( WikiPage $subject, array $citingPages ): void {
+		$cacheKeys = [];
+		$pages = [];
+
+		foreach ( $citingPages as $citingPage ) {
+			$cacheKeys[] = $this->cacheKeyProvider->getCacheKeyForReferenceList( $citingPage->getHash() );
+
+			$title = $citingPage->getTitle();
+			$pageId = $title === null ? 0 : $title->getArticleID();
+
+			if ( $pageId > 0 ) {
+				$pages[$pageId] = [ $title->getNamespace(), $title->getDBkey() ];
+			}
+		}
+
+		$this->cache->deleteMulti( $cacheKeys );
+
+		foreach ( array_chunk( $pages, $this->pagesPerJob, true ) as $pagesOfJob ) {
+			$this->jobQueueGroup->lazyPush(
+				new JobSpecification( 'htmlCacheUpdate', [ 'pages' => $pagesOfJob ], [], $subject->getTitle() )
+			);
+		}
+	}
 }
