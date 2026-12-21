@@ -22,48 +22,21 @@ use Wikimedia\ObjectCache\BagOStuff;
 class CitationTextChangeUpdateJobDispatcher {
 
 	/**
-	 * @var Store
-	 */
-	private $store;
-
-	/**
-	 * @var ReferenceBacklinksLookup
-	 */
-	private $referenceBacklinksLookup;
-
-	private BagOStuff $cache;
-
-	private CacheKeyProvider $cacheKeyProvider;
-
-	private JobQueueGroup $jobQueueGroup;
-
-	private int $pagesPerJob;
-
-	/**
 	 * @var bool
 	 */
 	private $enabledUpdateJobState = true;
 
 	/**
 	 * @since  1.0
-	 *
-	 * @param Store $store
-	 * @param ReferenceBacklinksLookup $referenceBacklinksLookup
 	 */
 	public function __construct(
-		Store $store,
-		ReferenceBacklinksLookup $referenceBacklinksLookup,
-		BagOStuff $cache,
-		CacheKeyProvider $cacheKeyProvider,
-		JobQueueGroup $jobQueueGroup,
-		int $pagesPerJob
+		private readonly Store $store,
+		private readonly ReferenceBacklinksLookup $referenceBacklinksLookup,
+		private readonly BagOStuff $cache,
+		private readonly CacheKeyProvider $cacheKeyProvider,
+		private readonly JobQueueGroup $jobQueueGroup,
+		private readonly int $pagesPerJob
 	) {
-		$this->store = $store;
-		$this->referenceBacklinksLookup = $referenceBacklinksLookup;
-		$this->cache = $cache;
-		$this->cacheKeyProvider = $cacheKeyProvider;
-		$this->jobQueueGroup = $jobQueueGroup;
-		$this->pagesPerJob = $pagesPerJob;
 	}
 
 	/**
