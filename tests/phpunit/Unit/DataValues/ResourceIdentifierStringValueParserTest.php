@@ -38,6 +38,30 @@ class ResourceIdentifierStringValueParserTest extends \PHPUnit\Framework\TestCas
 	}
 
 	/**
+	 * @dataProvider surroundingContentProvider
+	 */
+	public function testParseStoresOnlyTheIdentifier( $type, $value, $expectedStored ) {
+		$instance = new ResourceIdentifierStringValueParser( $type );
+
+		$instance->parse( $value );
+
+		$this->assertSame( $expectedStored, $value );
+	}
+
+	public function surroundingContentProvider() {
+		$provider['DOI with trailing markup'] = [ '_sci_doi', '10.1000/182 <img src=x onerror=alert(1)>', '10.1000/182' ];
+		$provider['PMCID with trailing markup'] = [ '_sci_pmcid', 'PMC123 <img src=x onerror=alert(1)>', 'PMC123' ];
+		$provider['OLID with trailing markup'] = [ '_sci_olid', 'OL123M <script>alert(1)</script>', 'OL123M' ];
+
+		// Boundary: a legitimate identifier is stored unchanged.
+		$provider['legitimate DOI'] = [ '_sci_doi', '10.1000/182', '10.1000/182' ];
+		$provider['legitimate PMCID'] = [ '_sci_pmcid', 'PMC123456', 'PMC123456' ];
+		$provider['legitimate OLID'] = [ '_sci_olid', 'OL123456M', 'OL123456M' ];
+
+		return $provider;
+	}
+
+	/**
 	 * @dataProvider typeToUriProvider
 	 */
 	public function testGetResourceTargetUri( $type, $expected ) {

@@ -107,25 +107,40 @@ class ResourceIdentifierStringValueTest extends \PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( '&lt;', $wikiText );
 	}
 
+	/**
+	 * @dataProvider rawHtmlReturnPathProvider
+	 */
+	public function testRawReturnPathsEscapeMarkupInHtml( $value, $outputFormat, $linker ) {
+		$instance = new ResourceIdentifierStringValue( '_sci_doi' );
+		$instance->setUserValue( $value );
+		if ( $outputFormat !== null ) {
+			$instance->setOutputFormat( $outputFormat );
+		}
+
+		$html = $instance->getShortHTMLText( $linker );
+
+		$this->assertStringNotContainsString( '<img', $html );
+	}
+
+	public function rawHtmlReturnPathProvider() {
+		// A DOI caption that keeps the injected `<` (no whitespace or quote to end the match).
+		$payload = '10.1000/1<img';
+
+		$provider['output format dash, with linker'] = [ $payload, '-', 'linker' ];
+		$provider['null linker, default format'] = [ $payload, null, null ];
+
+		return $provider;
+	}
+
 	public function markupCaptionProvider() {
-		// The DOI path keeps the value lower case, so a lower-case tag survives.
-		$provider['DOI with injected tag'] = [
+		// A DOI caption whose injected markup is kept by the parser (no whitespace to end the
+		// match), so it reaches the output methods and must be escaped there. Markup separated
+		// by whitespace is instead dropped at parse time; see
+		// ResourceIdentifierStringValueParserTest::testParseStoresOnlyTheIdentifier.
+		$provider['DOI with injected markup kept by the parser'] = [
 			'_sci_doi',
-			'10.1000/x <img src=x onerror="a()">',
+			'10.1000/1<img',
 			'<img',
-		];
-
-		// PMCID and OLID upper-case the value, so the injected tag arrives upper case.
-		$provider['PMCID with injected tag'] = [
-			'_sci_pmcid',
-			'PMC1 <img src=x onerror=a()>',
-			'<IMG',
-		];
-
-		$provider['OLID with injected tag'] = [
-			'_sci_olid',
-			'OL1M <img src=x onerror=a()>',
-			'<IMG',
 		];
 
 		return $provider;

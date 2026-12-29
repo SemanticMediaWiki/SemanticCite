@@ -107,15 +107,29 @@ class ResourceIdentifierStringValueParser {
 			case '_sci_pmid':
 				return preg_match( "/^[0-9]*$/", $value );
 			case '_sci_pmcid':
-				return preg_match( "/PMC[\d]+/", $value );
+				return $this->matchIdentifier( "/PMC[\d]+/", $value );
 			case '_sci_olid':
-				return preg_match( "/OL[A-Z0-9]+/", $value );
+				return $this->matchIdentifier( "/OL[A-Z0-9]+/", $value );
 			case '_sci_doi':
 				// http://stackoverflow.com/questions/27910/finding-a-doi-in-a-document-or-page#
-				return preg_match( "/\b(10[.][0-9]{4,}(?:[.][0-9]+)*\/(?:(?![\"&\'])\S)+)\b/", $value );
+				return $this->matchIdentifier( "/\b(10[.][0-9]{4,}(?:[.][0-9]+)*\/(?:(?![\"&\'])\S)+)\b/", $value );
 		}
 
 		return false;
+	}
+
+	/**
+	 * Reduces the value to the matched identifier, dropping any surrounding content so that
+	 * markup placed around a valid identifier is not stored or later rendered.
+	 */
+	private function matchIdentifier( string $pattern, string &$value ): int {
+		if ( preg_match( $pattern, $value, $matches ) !== 1 ) {
+			return 0;
+		}
+
+		$value = end( $matches );
+
+		return 1;
 	}
 
 }

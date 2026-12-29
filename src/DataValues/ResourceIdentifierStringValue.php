@@ -85,11 +85,11 @@ class ResourceIdentifierStringValue extends StringValue {
 		}
 
 		if ( $preferredCaption = $this->getPreferredCaption() ) {
-			return $preferredCaption;
+			return htmlspecialchars( $preferredCaption );
 		}
 
 		if ( $linker === null ) {
-			return $this->m_caption;
+			return htmlspecialchars( $this->m_caption );
 		}
 
 		return Html::element(
