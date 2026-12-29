@@ -8,9 +8,11 @@ use SMW\DataItems\Blob;
 use SMW\DataItems\Property;
 use SMW\DataItems\WikiPage;
 use SMW\DataModel\SemanticData;
+use SMW\Enum;
 use SMW\Query\Language\SomeProperty;
 use SMW\Query\Language\ValueDescription;
 use SMW\Query\Query;
+use SMW\RequestOptions;
 use SMW\Store;
 
 /**
@@ -170,14 +172,17 @@ class ReferenceBacklinksLookup {
 	}
 
 	/**
-	 * @return iterable<WikiPage>
+	 * @return iterable<WikiPage> Loaded one by one, as there can be more than fit in memory
 	 */
-	public function findAllReferenceBacklinksFor( ?Blob $key ): iterable {
-		if ( $key === null ) {
-			return [];
-		}
+	public function findAllReferenceBacklinksFor( Blob $key ): iterable {
+		$requestOptions = new RequestOptions();
+		$requestOptions->setOption( Enum::SUSPEND_CACHE_WARMUP, true );
 
-		return $this->store->getPropertySubjects( new Property( PropertyRegistry::SCI_CITE_REFERENCE ), $key );
+		return $this->store->getPropertySubjects(
+			new Property( PropertyRegistry::SCI_CITE_REFERENCE ),
+			$key,
+			$requestOptions
+		);
 	}
 
 }

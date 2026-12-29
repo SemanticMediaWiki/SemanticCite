@@ -146,6 +146,18 @@ class CitationTextChangeUpdateJobDispatcherTest extends SMWIntegrationTestCase {
 		$this->assertGreaterThan( '20260101000000', $this->touchedOf( 'PageCitingSeveral2' ) );
 	}
 
+	public function testRemovedCitationLeavesPagesCitingOthersUntouched(): void {
+		$this->editPage( 'RemovedCitationSource', '{{#scite:Removed|type=text|citation text=First}}' );
+		$this->editPage( 'PageCitingOther', '[[CiteRef::Other]]' );
+		$this->runJobs( [ 'minJobs' => 0 ] );
+		$this->setTouchedOf( 'PageCitingOther', '20260101000000' );
+
+		$this->editPage( 'RemovedCitationSource', 'Text' );
+		$this->runJobs( [ 'minJobs' => 0 ] );
+
+		$this->assertSame( '20260101000000', $this->touchedOf( 'PageCitingOther' ) );
+	}
+
 	private function referenceListOf( string $pageName ): string {
 		$this->getStore()->clear();
 		$this->getServiceContainer()->getLinkCache()->clear();

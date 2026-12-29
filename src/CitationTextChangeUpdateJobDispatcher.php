@@ -4,6 +4,8 @@ namespace SCI;
 
 use JobQueueGroup;
 use JobSpecification;
+use MediaWiki\Cache\LinkBatchFactory;
+use SMW\DataItems\Blob;
 use SMW\DataItems\Property;
 use SMW\DataItems\WikiPage;
 use SMW\SQLStore\ChangeOp\ChangeOp;
@@ -35,6 +37,7 @@ class CitationTextChangeUpdateJobDispatcher {
 		private readonly BagOStuff $cache,
 		private readonly CacheKeyProvider $cacheKeyProvider,
 		private readonly JobQueueGroup $jobQueueGroup,
+		private readonly LinkBatchFactory $linkBatchFactory,
 		private readonly int $pagesPerJob
 	) {
 	}
@@ -69,13 +72,13 @@ class CitationTextChangeUpdateJobDispatcher {
 			$changeOp->getOrderedDiffByTable( $tableName )
 		);
 
-		if ( ( $citingPages = $this->findCitingPages( $subjectIdList ) ) === [] ) {
+		if ( ( $citationKeys = $this->findCitationKeys( $subjectIdList ) ) === [] ) {
 			return false;
 		}
 
 		$this->store->getConnection( 'mw.db' )->onTransactionCommitOrIdle(
-			function () use ( $subject, $citingPages ) {
-				$this->refreshCitingPages( $subject, $citingPages );
+			function () use ( $subject, $citationKeys ) {
+				$this->refreshPagesCiting( $citationKeys, $subject );
 			}
 		);
 
@@ -113,53 +116,111 @@ class CitationTextChangeUpdateJobDispatcher {
 	}
 
 	/**
-	 * @return WikiPage[]
+	 * @return Blob[]
 	 */
-	private function findCitingPages( array $subjectIdList ): array {
+	private function findCitationKeys( array $subjectIdList ): array {
 		if ( $subjectIdList === [] ) {
 			return [];
 		}
 
-		$dataItems = $this->store->getObjectIds()->getDataItemsFromList( $subjectIdList );
-		$citingPages = [];
+		$citationKeys = [];
 
-		foreach ( $dataItems as $dataItem ) {
-			$referenceBacklinks = $this->referenceBacklinksLookup->findAllReferenceBacklinksFor(
-				$this->referenceBacklinksLookup->tryToFindCitationKeyFor( $dataItem )
-			);
+		foreach ( $this->store->getObjectIds()->getDataItemsFromList( $subjectIdList ) as $dataItem ) {
+			$citationKey = $this->referenceBacklinksLookup->tryToFindCitationKeyFor( $dataItem );
 
-			foreach ( $referenceBacklinks as $referenceBacklink ) {
-				$citingPages[$referenceBacklink->getHash()] = $referenceBacklink;
+			if ( $citationKey !== null ) {
+				$citationKeys[$citationKey->getString()] = $citationKey;
 			}
 		}
 
-		return $citingPages;
+		return $citationKeys;
+	}
+
+	/**
+	 * Works through the citing pages in batches, as a citation can have more of
+	 * them than fit in memory.
+	 *
+	 * @param Blob[] $citationKeys
+	 */
+	private function refreshPagesCiting( array $citationKeys, WikiPage $subject ): void {
+		$citingPages = [];
+
+		foreach ( $this->iterateCitingPages( $citationKeys ) as $citingPage ) {
+			$citingPages[] = $citingPage;
+
+			if ( count( $citingPages ) === $this->pagesPerJob ) {
+				$this->refreshCitingPages( $citingPages, $subject );
+				$citingPages = [];
+			}
+		}
+
+		if ( $citingPages !== [] ) {
+			$this->refreshCitingPages( $citingPages, $subject );
+		}
+	}
+
+	/**
+	 * @param Blob[] $citationKeys
+	 *
+	 * @return iterable<WikiPage>
+	 */
+	private function iterateCitingPages( array $citationKeys ): iterable {
+		$seen = [];
+
+		foreach ( $citationKeys as $citationKey ) {
+			foreach ( $this->referenceBacklinksLookup->findAllReferenceBacklinksFor( $citationKey ) as $citingPage ) {
+				$hash = $citingPage->getHash();
+
+				if ( !isset( $seen[$hash] ) ) {
+					$seen[$hash] = true;
+					yield $citingPage;
+				}
+			}
+		}
 	}
 
 	/**
 	 * @param WikiPage[] $citingPages
 	 */
-	private function refreshCitingPages( WikiPage $subject, array $citingPages ): void {
-		$cacheKeys = [];
+	private function refreshCitingPages( array $citingPages, WikiPage $subject ): void {
+		$this->cache->deleteMulti( array_map(
+			fn ( WikiPage $citingPage ) => $this->cacheKeyProvider->getCacheKeyForReferenceList( $citingPage->getHash() ),
+			$citingPages
+		) );
+
+		$pages = $this->getPagesById( $citingPages );
+
+		if ( $pages !== [] ) {
+			$this->jobQueueGroup->lazyPush(
+				new JobSpecification( 'htmlCacheUpdate', [ 'pages' => $pages ], [], $subject->getTitle() )
+			);
+		}
+	}
+
+	/**
+	 * @param WikiPage[] $citingPages
+	 *
+	 * @return array<int, array{int, string}>
+	 */
+	private function getPagesById( array $citingPages ): array {
+		$titles = array_filter( array_map(
+			static fn ( WikiPage $citingPage ) => $citingPage->getTitle(),
+			$citingPages
+		) );
+
+		// Loads the page IDs in one query
+		$linkBatch = $this->linkBatchFactory->newLinkBatch( $titles );
+		$linkBatch->setCaller( __METHOD__ );
+		$linkBatch->execute();
+
 		$pages = [];
 
-		foreach ( $citingPages as $citingPage ) {
-			$cacheKeys[] = $this->cacheKeyProvider->getCacheKeyForReferenceList( $citingPage->getHash() );
-
-			$title = $citingPage->getTitle();
-			$pageId = $title === null ? 0 : $title->getArticleID();
-
-			if ( $pageId > 0 ) {
-				$pages[$pageId] = [ $title->getNamespace(), $title->getDBkey() ];
+		foreach ( $titles as $title ) {
+			if ( $title->getArticleID() > 0 ) {
+				$pages[$title->getArticleID()] = [ $title->getNamespace(), $title->getDBkey() ];
 			}
 		}
 
-		$this->cache->deleteMulti( $cacheKeys );
-
-		foreach ( array_chunk( $pages, $this->pagesPerJob, true ) as $pagesOfJob ) {
-			$this->jobQueueGroup->lazyPush(
-				new JobSpecification( 'htmlCacheUpdate', [ 'pages' => $pagesOfJob ], [], $subject->getTitle() )
-			);
-		}
+		return $pages;
 	}
 }

@@ -391,6 +391,7 @@ class HookRegistry {
 				$cache,
 				$cacheKeyProvider,
 				MediaWikiServices::getInstance()->getJobQueueGroup(),
+				MediaWikiServices::getInstance()->getLinkBatchFactory(),
 				MediaWikiServices::getInstance()->getMainConfig()->get( MainConfigNames::UpdateRowsPerJob )
 			);
 

@@ -3,8 +3,10 @@
 namespace SCI\Tests;
 
 use JobQueueGroup;
+use MediaWiki\Cache\LinkBatchFactory;
 use SCI\CacheKeyProvider;
 use SCI\CitationTextChangeUpdateJobDispatcher;
+use SMW\DataItems\Blob;
 use SMW\DataItems\WikiPage;
 use Wikimedia\ObjectCache\HashBagOStuff;
 
@@ -114,6 +116,7 @@ class CitationTextChangeUpdateJobDispatcherTest extends \PHPUnit\Framework\TestC
 			$this->cache,
 			$this->cacheKeyProvider,
 			$this->createMock( JobQueueGroup::class ),
+			$this->createMock( LinkBatchFactory::class ),
 			300
 		);
 	}
@@ -144,6 +147,9 @@ class CitationTextChangeUpdateJobDispatcherTest extends \PHPUnit\Framework\TestC
 
 		$this->store->method( 'getConnection' )
 			->willReturn( $connection );
+
+		$this->referenceBacklinksLookup->method( 'tryToFindCitationKeyFor' )
+			->willReturn( new Blob( 'Foo' ) );
 
 		$this->referenceBacklinksLookup->method( 'findAllReferenceBacklinksFor' )
 			->willReturn( $citingPages );
