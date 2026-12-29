@@ -5,7 +5,6 @@ namespace SCI\Tests;
 use MediaWiki\Context\IContextSource;
 use MediaWiki\Output\OutputPage;
 use MediaWiki\Parser\ParserOutput;
-use MediaWiki\Title\Title;
 use SCI\MediaWikiContextInteractor;
 
 /**
@@ -45,55 +44,6 @@ class MediaWikiContextInteractorTest extends \PHPUnit\Framework\TestCase {
 		$this->assertTrue(
 			$instance->hasAction( 'view' )
 		);
-	}
-
-	/**
-	 * @dataProvider oldidDirectionProvider
-	 */
-	public function testGetOldId( $direction ) {
-		$context = $this->getMockBuilder( '\IContextSource' )
-			->disableOriginalConstructor()
-			->getMock();
-
-		$webRequest = $this->getMockBuilder( '\WebRequest' )
-			->disableOriginalConstructor()
-			->getMock();
-
-		$webRequest->expects( $this->any() )
-			->method( 'getText' )
-			->willReturn( $direction );
-
-		$context->expects( $this->any() )
-			->method( 'getRequest' )
-			->willReturn( $webRequest );
-
-		$context->expects( $this->any() )
-			->method( 'getTitle' )
-			->willReturn( Title::newFromText( __METHOD__ ) );
-
-		$instance = new MediaWikiContextInteractor( $context );
-
-		$this->assertIsInt(
-			$instance->getOldId()
-		);
-	}
-
-	public function oldidDirectionProvider() {
-		$provider = [];
-
-		$provider[] = [
-			'next'
-		];
-
-		$provider[] = [
-			'prev'
-		];
-
-		$provider[] = [
-			'cur'
-		];
-
-		return $provider;
 	}
 
 	public function testHasMagicWordFromOutputPageMetadata() {

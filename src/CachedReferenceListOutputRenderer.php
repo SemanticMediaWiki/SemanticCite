@@ -207,9 +207,13 @@ class CachedReferenceListOutputRenderer {
 	}
 
 	private function getRenderedHtmlReferenceList( $references = '', $fingerprint = '' ) {
-		$container = [];
-		$oldId = $this->contextInteractor->getOldId();
-		$lang  = $this->contextInteractor->getLanguageCode();
+		$citationReferences = $this->contextInteractor->getCitationReferences();
+
+		if ( !$this->isCacheable( $citationReferences ) ) {
+			return $this->renderReferenceList( $references, $citationReferences );
+		}
+
+		$lang = $this->contextInteractor->getLanguageCode();
 
 		// Keep the root cache entry based on the subject to ensure
 		// that it can be flushed at once
@@ -217,35 +221,29 @@ class CachedReferenceListOutputRenderer {
 			$this->getSubject()->getHash()
 		);
 
-		$revId = $oldId != 0 ? $oldId : $this->contextInteractor->getTitle()->getLatestRevID();
+		$revId = $this->contextInteractor->getTitle()->getLatestRevID();
+		$touched = $this->contextInteractor->getTitle()->getTouched();
 
-		// Create an individual hash for when loose references are used
-		$renderedReferenceListHash = md5( $this->getSubject()->getHash() . $references . $fingerprint );
+		// Create an individual hash for when loose references are used, and for
+		// when another parse of the same revision yields other references
+		$renderedReferenceListHash = md5(
+			$this->getSubject()->getHash() . $references . $fingerprint . json_encode( $citationReferences['reference-pos'] ?? [] )
+		);
 
 		$container = $this->cache->get( $key );
 
-		if ( is_array( $container ) ) {
-			// Match against revision, languageCode, and hash
-			if ( isset( $container['revId'] ) &&
-				$container['revId'] == $revId &&
-				isset( $container['text'][$lang][$renderedReferenceListHash] ) ) {
-				return $container['text'][$lang][$renderedReferenceListHash];
-			}
-		} else {
+		if ( !is_array( $container ) || ( $container['revId'] ?? null ) != $revId || ( $container['touched'] ?? null ) !== $touched ) {
 			$container = [];
 		}
 
-		$renderedReferenceList = $this->referenceListOutputRenderer->doRenderReferenceListFor(
-			$this->getSubject(),
-			json_decode( html_entity_decode( $references ) )
-		);
-
-		// Don't cache a history/diff view
-		if ( $oldId != 0 ) {
-			return $renderedReferenceList;
+		if ( isset( $container['text'][$lang][$renderedReferenceListHash] ) ) {
+			return $container['text'][$lang][$renderedReferenceListHash];
 		}
 
+		$renderedReferenceList = $this->renderReferenceList( $references, $citationReferences );
+
 		$container['revId'] = $revId;
+		$container['touched'] = $touched;
 		$container['text'][$lang][$renderedReferenceListHash] = $renderedReferenceList;
 
 		$this->cache->set(
@@ -254,6 +252,29 @@ class CachedReferenceListOutputRenderer {
 		);
 
 		return $renderedReferenceList;
+	}
+
+	private function isCacheable( ?array $citationReferences ): bool {
+		return $citationReferences !== null
+			&& $this->contextInteractor->isOutputOfLatestRevision()
+			&& $this->wasTouchedBeforeRequest();
+	}
+
+	/**
+	 * page_touched counts in seconds and htmlCacheUpdate jobs skip a page already
+	 * touched in the same second, so a list with the text from before a citation
+	 * change made in that second would never be dropped.
+	 */
+	private function wasTouchedBeforeRequest(): bool {
+		return $this->contextInteractor->getTitle()->getTouched() < $this->contextInteractor->getRequestTime();
+	}
+
+	private function renderReferenceList( string $references, ?array $citationReferences ): string {
+		return $this->referenceListOutputRenderer->doRenderReferenceListFor(
+			$this->getSubject(),
+			json_decode( html_entity_decode( $references ) ),
+			$citationReferences
+		);
 	}
 
 }

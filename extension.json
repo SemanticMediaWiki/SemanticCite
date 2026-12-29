@@ -131,7 +131,7 @@
 		},
 		"EnabledCitationTextChangeUpdateJob": {
 			"value": true,
-			"description": "Whether an update job is dispatched for changed citation text entities."
+			"description": "Whether a changed citation text refreshes the reference lists of the pages citing it."
 		}
 	},
 	"load_composer_autoloader": true,

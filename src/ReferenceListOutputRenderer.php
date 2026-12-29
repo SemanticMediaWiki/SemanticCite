@@ -172,14 +172,18 @@ class ReferenceListOutputRenderer {
 	 *
 	 * @param WikiPage $subject
 	 * @param array|null $referenceList
+	 * @param array|null $citationReferences Journal of the parse being output, null if
+	 *  unknown, in which case the last parse of the page is used
 	 *
 	 * @return string
 	 */
-	public function doRenderReferenceListFor( WikiPage $subject, array $referenceList = null ) {
+	public function doRenderReferenceListFor( WikiPage $subject, array $referenceList = null, ?array $citationReferences = null ) {
 		if ( $referenceList !== null ) {
 			$journal = $this->citationReferencePositionJournal->buildJournalForUnboundReferenceList(
 				$referenceList
 			);
+		} elseif ( $citationReferences !== null ) {
+			$journal = $citationReferences === [] ? null : $citationReferences;
 		} else {
 			$journal = $this->citationReferencePositionJournal->getJournalBySubject(
 				$subject

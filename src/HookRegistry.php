@@ -2,11 +2,16 @@
 
 namespace SCI;
 
+use MediaWiki\MainConfigNames;
+use MediaWiki\MediaWikiServices;
+use MediaWiki\Parser\Parser;
+use MediaWiki\Title\Title;
 use SMW\DataItems\DataItem;
 use SMW\DataItems\WikiPage;
 use SMW\DataTypeRegistry;
 use SMW\Services\ServicesFactory as ApplicationFactory;
 use SMW\Store;
+use WeakMap;
 use Wikimedia\ObjectCache\BagOStuff;
 
 /**
@@ -293,7 +298,7 @@ class HookRegistry {
 		/**
 		 * @note This is bit of a hack but there is no other way to get access to
 		 * the ParserOutput so that it can be used in OutputPageBeforeHTML. The words
-		 * are carried over on the OutputPage's own metadata, since OutputPage does
+		 * and the citation references are carried over on the OutputPage's own metadata, since OutputPage does
 		 * not merge extension data itself.
 		 *
 		 * @see https://www.mediawiki.org/wiki/Manual:Hooks/OutputPageParserOutput
@@ -302,6 +307,11 @@ class HookRegistry {
 			$outputPage->getMetadata()->setExtensionData(
 				'smwmagicwords',
 				$parserOutput->getExtensionData( 'smwmagicwords' )
+			);
+
+			$outputPage->getMetadata()->setExtensionData(
+				'sci-citationreferences',
+				$parserOutput->getExtensionData( 'sci-citationreferences' )
 			);
 
 			return true;
@@ -372,12 +382,17 @@ class HookRegistry {
 		/**
 		 * @see https://www.semantic-mediawiki.org/wiki/Hooks#SMW::SQLStore::AfterDataUpdateComplete
 		 */
-		$this->handlers['SMW::SQLStore::AfterDataUpdateComplete'] = static function ( $store, $semanticData, $compositePropertyTableDiffIterator ) use ( $referenceBacklinksLookup, $options ) {
+		$this->handlers['SMW::SQLStore::AfterDataUpdateComplete'] = static function ( $store, $semanticData, $compositePropertyTableDiffIterator ) use ( $referenceBacklinksLookup, $cache, $cacheKeyProvider, $options ) {
 			$referenceBacklinksLookup->setStore( $store );
 
 			$citationTextChangeUpdateJobDispatcher = new CitationTextChangeUpdateJobDispatcher(
 				$store,
-				$referenceBacklinksLookup
+				$referenceBacklinksLookup,
+				$cache,
+				$cacheKeyProvider,
+				MediaWikiServices::getInstance()->getJobQueueGroup(),
+				MediaWikiServices::getInstance()->getLinkBatchFactory(),
+				MediaWikiServices::getInstance()->getMainConfig()->get( MainConfigNames::UpdateRowsPerJob )
 			);
 
 			$citationTextChangeUpdateJobDispatcher->setEnabledUpdateJobState(
@@ -388,6 +403,38 @@ class HookRegistry {
 				$semanticData->getSubject(),
 				$compositePropertyTableDiffIterator
 			);
+
+			return true;
+		};
+
+		$journalsBeforeParse = new WeakMap();
+
+		/**
+		 * @see https://www.mediawiki.org/wiki/Manual:Hooks/ParserClearState
+		 */
+		$this->handlers['ParserClearState'] = function ( $parser ) use ( $journalsBeforeParse ) {
+			if ( $this->isPageParse( $parser ) ) {
+				$journalsBeforeParse[$parser] = $this->findJournalOfPageParsedBy( $parser );
+			}
+
+			return true;
+		};
+
+		/**
+		 * @note The journal is shared by all parses of a page, so it belongs to this
+		 * parse only if this parse changed it.
+		 *
+		 * @see https://www.mediawiki.org/wiki/Manual:Hooks/ParserAfterTidy
+		 */
+		$this->handlers['ParserAfterTidy'] = function ( $parser ) use ( $journalsBeforeParse ) {
+			if ( $this->isPageParse( $parser ) ) {
+				$journal = $this->findJournalOfPageParsedBy( $parser );
+
+				$parser->getOutput()->setExtensionData(
+					'sci-citationreferences',
+					$journal === null || $journal === ( $journalsBeforeParse[$parser] ?? null ) ? [] : $journal
+				);
+			}
 
 			return true;
 		};
@@ -411,6 +458,16 @@ class HookRegistry {
 
 			return true;
 		};
+	}
+
+	private function isPageParse( Parser $parser ): bool {
+		return $parser->getPage() !== null && !$parser->getOptions()->getInterfaceMessage();
+	}
+
+	private function findJournalOfPageParsedBy( Parser $parser ): ?array {
+		return $this->citationReferencePositionJournal->getJournalBySubject(
+			WikiPage::newFromTitle( Title::newFromPageReference( $parser->getPage() ) )
+		);
 	}
 
 }

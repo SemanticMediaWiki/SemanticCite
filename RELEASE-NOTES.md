@@ -6,6 +6,13 @@ Not yet released.
 
 * Fixed `Special:FindCitableMetadata` and `Special:SpecialPages` failing to load on MediaWiki 1.47, and the
   deprecation warning on 1.46
+* Fixed pages citing their own or each other's citations updating each other without end: a changed citation text
+  now refreshes the reference lists of all citing pages instead of queueing update jobs for the first 20. If you set
+  `$scigEnabledCitationTextChangeUpdateJob` to `false` to stop such loops, you can set it back to `true`
+* Changed citation texts that take content from another page's citation, for example through `#ask`: they no longer
+  update on their own when that citation changes. Purge the page that defines such a text to update it
+* Fixed reference lists missing references. After upgrading, pages parsed by an earlier version can still miss some
+  until they are parsed again. To have all pages parsed again at once, save `LocalSettings.php` right after upgrading
 
 ## 5.0.1
 

@@ -89,8 +89,11 @@ is used for processing to return a formatted text value.
 ```
 
 If `$GLOBALS['scigEnabledCitationTextChangeUpdateJob']` is set true then a change to
-a citation text will initiate an update job for those pages that make reference to the
-related citation resource.
+a citation text clears the cached reference lists of the pages that reference the
+related citation resource and purges their HTML caches, so readers see the new text.
+
+A citation text that takes content from another page's citation, for example through `#ask`,
+does not update when that citation changes. Purge the page that defines the text to update it.
 
 ## Type assignment
 
