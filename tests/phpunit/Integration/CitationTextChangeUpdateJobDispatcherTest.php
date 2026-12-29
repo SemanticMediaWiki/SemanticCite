@@ -12,8 +12,6 @@ use SCI\Options;
 use SMW\DataItems\WikiPage;
 use SMW\Tests\SMWIntegrationTestCase;
 use Wikimedia\ObjectCache\HashBagOStuff;
-use Wikimedia\Rdbms\IExpression;
-use Wikimedia\Rdbms\LikeValue;
 use Wikimedia\Timestamp\ConvertibleTimestamp;
 
 /**
@@ -64,7 +62,7 @@ class CitationTextChangeUpdateJobDispatcherTest extends SMWIntegrationTestCase {
 		$this->editPage( 'CitationSource', '{{#scite:Foo|type=text|citation text=Second}}' );
 		$this->runJobs( [ 'minJobs' => 0 ] );
 
-		$this->assertGreaterThan( '20260101000000', $this->touchedOf( 'CitingPage' ) );
+		$this->assertGreaterThan( '20260101000000', $this->earliestTouchedOf( 'CitingPage' ) );
 	}
 
 	public function testCitingPageShowsChangedCitationTextAfterAViewDuringTheChangeCachedTheOldOne(): void {
@@ -116,19 +114,20 @@ class CitationTextChangeUpdateJobDispatcherTest extends SMWIntegrationTestCase {
 
 	public function testChangedCitationTextTouchesMoreThanTwentyCitingPagesInSeveralJobs(): void {
 		$this->testEnvironment->addConfiguration( 'wgUpdateRowsPerJob', 10 );
+		$citingPages = array_map( static fn ( int $number ) => "CitingPage$number", range( 1, 25 ) );
 		$this->editPage( 'CitationSource', '{{#scite:Foo|type=text|citation text=First}}' );
 
-		foreach ( range( 1, 25 ) as $number ) {
-			$this->editPage( "CitingPage$number", '[[CiteRef::Foo]]' );
+		foreach ( $citingPages as $citingPage ) {
+			$this->editPage( $citingPage, '[[CiteRef::Foo]]' );
 		}
 
 		$this->runJobs( [ 'minJobs' => 0 ] );
-		$this->setTouchedOfCitingPages( '20260101000000' );
+		$this->setTouchedOf( $citingPages, '20260101000000' );
 
 		$this->editPage( 'CitationSource', '{{#scite:Foo|type=text|citation text=Second}}' );
-		$this->runJobs( [ 'minJobs' => 0 ] );
+		$this->runJobs( [ 'numJobs' => 3 ], [ 'type' => 'htmlCacheUpdate' ] );
 
-		$this->assertGreaterThan( '20260101000000', $this->earliestTouchedOfCitingPages() );
+		$this->assertGreaterThan( '20260101000000', $this->earliestTouchedOf( $citingPages ) );
 	}
 
 	public function testChangingSeveralCitationsOfOnePageTouchesThePagesCitingEachOfThem(): void {
@@ -142,8 +141,8 @@ class CitationTextChangeUpdateJobDispatcherTest extends SMWIntegrationTestCase {
 		$this->editPage( 'SeveralCitationsSource', '{{#scite:Several1|type=text|citation text=Second}} {{#scite:Several2|type=text|citation text=Second}}' );
 		$this->runJobs( [ 'minJobs' => 0 ] );
 
-		$this->assertGreaterThan( '20260101000000', $this->touchedOf( 'PageCitingSeveral1' ) );
-		$this->assertGreaterThan( '20260101000000', $this->touchedOf( 'PageCitingSeveral2' ) );
+		$this->assertGreaterThan( '20260101000000', $this->earliestTouchedOf( 'PageCitingSeveral1' ) );
+		$this->assertGreaterThan( '20260101000000', $this->earliestTouchedOf( 'PageCitingSeveral2' ) );
 	}
 
 	public function testRemovedCitationLeavesPagesCitingOthersUntouched(): void {
@@ -155,7 +154,7 @@ class CitationTextChangeUpdateJobDispatcherTest extends SMWIntegrationTestCase {
 		$this->editPage( 'RemovedCitationSource', 'Text' );
 		$this->runJobs( [ 'minJobs' => 0 ] );
 
-		$this->assertSame( '20260101000000', $this->touchedOf( 'PageCitingOther' ) );
+		$this->assertSame( '20260101000000', $this->earliestTouchedOf( 'PageCitingOther' ) );
 	}
 
 	private function referenceListOf( string $pageName ): string {
@@ -196,35 +195,25 @@ class CitationTextChangeUpdateJobDispatcherTest extends SMWIntegrationTestCase {
 		return $cacheKeyProvider->getCacheKeyForReferenceList( WikiPage::newFromText( $pageName )->getHash() );
 	}
 
-	private function setTouchedOfCitingPages( string $timestamp ): void {
+	/**
+	 * @param string|string[] $pageNames
+	 */
+	private function setTouchedOf( string|array $pageNames, string $timestamp ): void {
 		$this->getDb()->newUpdateQueryBuilder()
 			->update( 'page' )
 			->set( [ 'page_touched' => $this->getDb()->timestamp( $timestamp ) ] )
-			->where( [ 'page_namespace' => NS_MAIN, $this->getDb()->expr( 'page_title', IExpression::LIKE, new LikeValue( 'CitingPage', $this->getDb()->anyString() ) ) ] )
+			->where( [ 'page_namespace' => NS_MAIN, 'page_title' => $pageNames ] )
 			->execute();
 	}
 
-	private function earliestTouchedOfCitingPages(): string {
+	/**
+	 * @param string|string[] $pageNames
+	 */
+	private function earliestTouchedOf( string|array $pageNames ): string {
 		return ConvertibleTimestamp::convert( TS_MW, $this->getDb()->newSelectQueryBuilder()
 			->select( 'MIN(page_touched)' )
 			->from( 'page' )
-			->where( [ 'page_namespace' => NS_MAIN, $this->getDb()->expr( 'page_title', IExpression::LIKE, new LikeValue( 'CitingPage', $this->getDb()->anyString() ) ) ] )
-			->fetchField() );
-	}
-
-	private function setTouchedOf( string $pageName, string $timestamp ): void {
-		$this->getDb()->newUpdateQueryBuilder()
-			->update( 'page' )
-			->set( [ 'page_touched' => $this->getDb()->timestamp( $timestamp ) ] )
-			->where( [ 'page_namespace' => NS_MAIN, 'page_title' => $pageName ] )
-			->execute();
-	}
-
-	private function touchedOf( string $pageName ): string {
-		return ConvertibleTimestamp::convert( TS_MW, $this->getDb()->newSelectQueryBuilder()
-			->select( 'page_touched' )
-			->from( 'page' )
-			->where( [ 'page_namespace' => NS_MAIN, 'page_title' => $pageName ] )
+			->where( [ 'page_namespace' => NS_MAIN, 'page_title' => $pageNames ] )
 			->fetchField() );
 	}
 

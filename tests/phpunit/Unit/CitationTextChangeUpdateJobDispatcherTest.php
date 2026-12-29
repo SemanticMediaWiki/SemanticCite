@@ -39,13 +39,6 @@ class CitationTextChangeUpdateJobDispatcherTest extends \PHPUnit\Framework\TestC
 		$this->cacheKeyProvider = new CacheKeyProvider();
 	}
 
-	public function testCanConstruct() {
-		$this->assertInstanceOf(
-			'\SCI\CitationTextChangeUpdateJobDispatcher',
-			$this->newDispatcher()
-		);
-	}
-
 	public function testChangedCitationTextClearsReferenceListCacheOfCitingPages() {
 		$this->givenCitationTextChangeCitedBy( [ new WikiPage( 'Bar', NS_MAIN ), new WikiPage( 'Baz', NS_MAIN ) ] );
 		$this->cacheReferenceListOf( [ 'Bar', 'Baz', 'Unrelated' ] );
