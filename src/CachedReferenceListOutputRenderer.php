@@ -207,9 +207,13 @@ class CachedReferenceListOutputRenderer {
 	}
 
 	private function getRenderedHtmlReferenceList( $references = '', $fingerprint = '' ) {
-		$container = [];
-		$oldId = $this->contextInteractor->getOldId();
-		$lang  = $this->contextInteractor->getLanguageCode();
+		$citationReferences = $this->contextInteractor->getCitationReferences();
+
+		if ( !$this->isCacheable( $citationReferences ) ) {
+			return $this->renderReferenceList( $references, $citationReferences );
+		}
+
+		$lang = $this->contextInteractor->getLanguageCode();
 
 		// Keep the root cache entry based on the subject to ensure
 		// that it can be flushed at once
@@ -217,11 +221,14 @@ class CachedReferenceListOutputRenderer {
 			$this->getSubject()->getHash()
 		);
 
-		$revId = $oldId != 0 ? $oldId : $this->contextInteractor->getTitle()->getLatestRevID();
+		$revId = $this->contextInteractor->getTitle()->getLatestRevID();
 		$touched = $this->contextInteractor->getTitle()->getTouched();
 
-		// Create an individual hash for when loose references are used
-		$renderedReferenceListHash = md5( $this->getSubject()->getHash() . $references . $fingerprint );
+		// Create an individual hash for when loose references are used, and for
+		// when another parse of the same revision yields other references
+		$renderedReferenceListHash = md5(
+			$this->getSubject()->getHash() . $references . $fingerprint . json_encode( $citationReferences['reference-pos'] ?? [] )
+		);
 
 		$container = $this->cache->get( $key );
 
@@ -233,15 +240,7 @@ class CachedReferenceListOutputRenderer {
 			return $container['text'][$lang][$renderedReferenceListHash];
 		}
 
-		$renderedReferenceList = $this->referenceListOutputRenderer->doRenderReferenceListFor(
-			$this->getSubject(),
-			json_decode( html_entity_decode( $references ) )
-		);
-
-		// Don't cache a history/diff view
-		if ( $oldId != 0 ) {
-			return $renderedReferenceList;
-		}
+		$renderedReferenceList = $this->renderReferenceList( $references, $citationReferences );
 
 		$container['revId'] = $revId;
 		$container['touched'] = $touched;
@@ -253,6 +252,18 @@ class CachedReferenceListOutputRenderer {
 		);
 
 		return $renderedReferenceList;
+	}
+
+	private function isCacheable( ?array $citationReferences ): bool {
+		return $citationReferences !== null && $this->contextInteractor->isOutputOfLatestRevision();
+	}
+
+	private function renderReferenceList( string $references, ?array $citationReferences ): string {
+		return $this->referenceListOutputRenderer->doRenderReferenceListFor(
+			$this->getSubject(),
+			json_decode( html_entity_decode( $references ) ),
+			$citationReferences
+		);
 	}
 
 }

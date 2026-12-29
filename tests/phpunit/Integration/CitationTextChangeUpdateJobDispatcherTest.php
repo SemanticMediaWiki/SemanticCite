@@ -3,13 +3,14 @@
 namespace SCI\Tests\Integration;
 
 use MediaWiki\Context\RequestContext;
+use MediaWiki\Parser\ParserOptions;
+use MediaWiki\Parser\ParserOutput;
 use MediaWiki\Title\Title;
 use SCI\CacheKeyProvider;
 use SCI\HookRegistry;
 use SCI\Options;
 use SMW\DataItems\WikiPage;
 use SMW\Tests\SMWIntegrationTestCase;
-use SMW\Tests\Utils\UtilityFactory;
 use Wikimedia\ObjectCache\HashBagOStuff;
 use Wikimedia\Rdbms\IExpression;
 use Wikimedia\Rdbms\LikeValue;
@@ -81,6 +82,25 @@ class CitationTextChangeUpdateJobDispatcherTest extends SMWIntegrationTestCase {
 		$this->assertStringContainsString( 'Second', $this->referenceListOf( 'ViewedCitingPage' ) );
 	}
 
+	public function testReferenceListHoldsTheReferencesOfTheViewedParseAfterAnotherTextWasParsed(): void {
+		$this->editPage( 'TwoReferencesSource', '{{#scite:Kept1|type=text|citation text=First}} {{#scite:Kept2|type=text|citation text=Second}}' );
+		$this->editPage( 'TwoReferencesPage', '[[CiteRef::Kept1]] [[CiteRef::Kept2]]' );
+		$viewedParse = $this->parse( 'TwoReferencesPage' );
+		$this->parse( 'TwoReferencesPage', '[[CiteRef::Kept2]]' );
+
+		$referenceList = $this->referenceListAddedTo( $viewedParse, 'TwoReferencesPage' );
+
+		$this->assertStringContainsString( 'First', $referenceList );
+		$this->assertStringContainsString( 'Second', $referenceList );
+	}
+
+	public function testTextWithoutReferencesHasNoReferenceListAfterACitingTextOfThePageWasParsed(): void {
+		$this->editPage( 'FormerlyCitingPage', 'Text' );
+		$this->parse( 'FormerlyCitingPage', '[[CiteRef::Foo]]' );
+
+		$this->assertSame( '', $this->referenceListAddedTo( $this->parse( 'FormerlyCitingPage' ), 'FormerlyCitingPage' ) );
+	}
+
 	public function testSelfCitingPageWithCitationTextDifferingPerParseLeavesNoJobsQueued(): void {
 		$this->editPage( 'SelfCitingPage', '[[CiteRef::Foo]] {{#scite:Foo|type=text|citation text=A <pre>x</pre> text}}' );
 
@@ -115,15 +135,31 @@ class CitationTextChangeUpdateJobDispatcherTest extends SMWIntegrationTestCase {
 		$this->getStore()->clear();
 		$this->getServiceContainer()->getLinkCache()->clear();
 
-		$title = Title::newFromText( $pageName );
-		UtilityFactory::getInstance()->newPageReader()->getEditInfo( $title );
+		return $this->referenceListAddedTo( $this->parse( $pageName ), $pageName );
+	}
 
+	private function referenceListAddedTo( ParserOutput $parserOutput, string $pageName ): string {
 		$context = new RequestContext();
-		$context->setTitle( $title );
+		$context->setTitle( Title::newFromText( $pageName ) );
+		$outputPage = $context->getOutput();
+		$outputPage->setRevisionId( $context->getTitle()->getLatestRevID() );
 		$text = '';
-		$this->getServiceContainer()->getHookContainer()->run( 'OutputPageBeforeHTML', [ $context->getOutput(), &$text ] );
+
+		$hookContainer = $this->getServiceContainer()->getHookContainer();
+		$hookContainer->run( 'OutputPageParserOutput', [ $outputPage, $parserOutput ] );
+		$hookContainer->run( 'OutputPageBeforeHTML', [ $outputPage, &$text ] );
 
 		return $text;
+	}
+
+	private function parse( string $pageName, ?string $wikitext = null ): ParserOutput {
+		$title = Title::newFromText( $pageName );
+
+		return $this->getServiceContainer()->getParserFactory()->create()->parse(
+			$wikitext ?? $this->getServiceContainer()->getWikiPageFactory()->newFromTitle( $title )->getContent()->getText(),
+			$title,
+			ParserOptions::newFromAnon()
+		);
 	}
 
 	private function referenceListCacheKeyOf( string $pageName ): string {

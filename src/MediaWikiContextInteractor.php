@@ -3,7 +3,6 @@
 namespace SCI;
 
 use MediaWiki\Context\IContextSource;
-use MediaWiki\MediaWikiServices;
 use MediaWiki\Title\Title;
 
 /**
@@ -24,66 +23,12 @@ class MediaWikiContextInteractor {
 	private $context;
 
 	/**
-	 * @var revisionLookup
-	 */
-	private $revisionLookup;
-
-	/**
 	 * @since 1.0
 	 *
 	 * @param IContextSource $context
 	 */
 	public function __construct( IContextSource $context ) {
 		$this->context = $context;
-		$this->revisionLookup = MediaWikiServices::getInstance()->getRevisionLookup();
-	}
-
-	/**
-	 * @see RawAction::getOldId
-	 *
-	 * @since 1.0
-	 *
-	 * @return int
-	 */
-	public function getOldId() {
-		$oldid = $this->context->getRequest()->getInt( 'oldid' );
-		$title = $this->context->getTitle();
-
-		switch ( $this->context->getRequest()->getText( 'direction' ) ) {
-			case 'next':
-				# output next revision, or nothing if there isn't one
-				$nextid = 0;
-				if ( $oldid ) {
-					$revision = $this->revisionLookup->getRevisionById( $oldid );
-					$nextRevision = $this->revisionLookup->getNextRevision( $revision );
-					if ( $nextRevision ) {
-						$nextid = $nextRevision->getId();
-					}
-				}
-				$oldid = $nextid ?: -1;
-				break;
-			case 'prev':
-				# output previous revision, or nothing if there isn't one
-				$previd = 0;
-				if ( !$oldid ) {
-					# get the current revision so we can get the penultimate one
-					$oldid = $title->getLatestRevID();
-				}
-				if ( $oldid ) {
-					$revision = $this->revisionLookup->getRevisionById( $oldid );
-					$previousRevision = $this->revisionLookup->getPreviousRevision( $revision );
-					if ( $previousRevision ) {
-						$previd = $previousRevision->getId();
-					}
-				}
-				$oldid = $previd ?: -1;
-				break;
-			case 'cur':
-				$oldid = 0;
-				break;
-		}
-
-		return (int)$oldid;
 	}
 
 	/**
@@ -97,6 +42,17 @@ class MediaWikiContextInteractor {
 		$magicWords = $this->context->getOutput()->getMetadata()->getExtensionData( 'smwmagicwords' ) ?? [];
 
 		return in_array( $magicword, $magicWords );
+	}
+
+	/**
+	 * @return array|null Journal of the parse being output, null if that parse did not record it
+	 */
+	public function getCitationReferences(): ?array {
+		return $this->context->getOutput()->getMetadata()->getExtensionData( 'sci-citationreferences' );
+	}
+
+	public function isOutputOfLatestRevision(): bool {
+		return $this->context->getOutput()->getRevisionId() === $this->getTitle()->getLatestRevID();
 	}
 
 	/**

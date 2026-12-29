@@ -4,11 +4,14 @@ namespace SCI;
 
 use MediaWiki\MainConfigNames;
 use MediaWiki\MediaWikiServices;
+use MediaWiki\Parser\Parser;
+use MediaWiki\Title\Title;
 use SMW\DataItems\DataItem;
 use SMW\DataItems\WikiPage;
 use SMW\DataTypeRegistry;
 use SMW\Services\ServicesFactory as ApplicationFactory;
 use SMW\Store;
+use WeakMap;
 use Wikimedia\ObjectCache\BagOStuff;
 
 /**
@@ -295,7 +298,7 @@ class HookRegistry {
 		/**
 		 * @note This is bit of a hack but there is no other way to get access to
 		 * the ParserOutput so that it can be used in OutputPageBeforeHTML. The words
-		 * are carried over on the OutputPage's own metadata, since OutputPage does
+		 * and the citation references are carried over on the OutputPage's own metadata, since OutputPage does
 		 * not merge extension data itself.
 		 *
 		 * @see https://www.mediawiki.org/wiki/Manual:Hooks/OutputPageParserOutput
@@ -304,6 +307,11 @@ class HookRegistry {
 			$outputPage->getMetadata()->setExtensionData(
 				'smwmagicwords',
 				$parserOutput->getExtensionData( 'smwmagicwords' )
+			);
+
+			$outputPage->getMetadata()->setExtensionData(
+				'sci-citationreferences',
+				$parserOutput->getExtensionData( 'sci-citationreferences' )
 			);
 
 			return true;
@@ -398,6 +406,38 @@ class HookRegistry {
 			return true;
 		};
 
+		$journalsBeforeParse = new WeakMap();
+
+		/**
+		 * @see https://www.mediawiki.org/wiki/Manual:Hooks/ParserClearState
+		 */
+		$this->handlers['ParserClearState'] = function ( $parser ) use ( $journalsBeforeParse ) {
+			if ( $this->isPageParse( $parser ) ) {
+				$journalsBeforeParse[$parser] = $this->findJournalOfPageParsedBy( $parser );
+			}
+
+			return true;
+		};
+
+		/**
+		 * @note The journal is shared by all parses of a page, so it belongs to this
+		 * parse only if this parse changed it.
+		 *
+		 * @see https://www.mediawiki.org/wiki/Manual:Hooks/ParserAfterTidy
+		 */
+		$this->handlers['ParserAfterTidy'] = function ( $parser ) use ( $journalsBeforeParse ) {
+			if ( $this->isPageParse( $parser ) ) {
+				$journal = $this->findJournalOfPageParsedBy( $parser );
+
+				$parser->getOutput()->setExtensionData(
+					'sci-citationreferences',
+					$journal === null || $journal === ( $journalsBeforeParse[$parser] ?? null ) ? [] : $journal
+				);
+			}
+
+			return true;
+		};
+
 		/**
 		 * @see https://www.mediawiki.org/wiki/Manual:Hooks/ParserFirstCallInit
 		 */
@@ -417,6 +457,16 @@ class HookRegistry {
 
 			return true;
 		};
+	}
+
+	private function isPageParse( Parser $parser ): bool {
+		return $parser->getPage() !== null && !$parser->getOptions()->getInterfaceMessage();
+	}
+
+	private function findJournalOfPageParsedBy( Parser $parser ): ?array {
+		return $this->citationReferencePositionJournal->getJournalBySubject(
+			WikiPage::newFromTitle( Title::newFromPageReference( $parser->getPage() ) )
+		);
 	}
 
 }
