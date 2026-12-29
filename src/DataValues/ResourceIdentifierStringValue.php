@@ -68,7 +68,7 @@ class ResourceIdentifierStringValue extends StringValue {
 			[
 				'class' => 'plainlinks'
 			],
-			'[' . $this->getTargetLink( urlencode( $this->m_caption ) ) . ' ' . $this->m_caption . ']'
+			'[' . $this->getTargetLink( urlencode( $this->m_caption ) ) . ' ' . htmlspecialchars( $this->m_caption ) . ']'
 		);
 	}
 
@@ -92,7 +92,7 @@ class ResourceIdentifierStringValue extends StringValue {
 			return $this->m_caption;
 		}
 
-		return Html::rawElement(
+		return Html::element(
 			'a',
 			[
 				'href'   => $this->getTargetLink( $this->m_caption ),

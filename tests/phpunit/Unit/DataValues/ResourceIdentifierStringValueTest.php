@@ -82,6 +82,56 @@ class ResourceIdentifierStringValueTest extends \PHPUnit\Framework\TestCase {
 	}
 
 	/**
+	 * @dataProvider markupCaptionProvider
+	 */
+	public function testCaptionMarkupIsEscapedInHtmlOutput( $type, $value, $rawTag ) {
+		$instance = new ResourceIdentifierStringValue( $type );
+		$instance->setUserValue( $value );
+
+		$html = $instance->getShortHTMLText( 'linker' );
+
+		$this->assertStringNotContainsString( $rawTag, $html );
+		$this->assertStringContainsString( '&lt;', $html );
+	}
+
+	/**
+	 * @dataProvider markupCaptionProvider
+	 */
+	public function testCaptionMarkupIsEscapedInWikiTextOutput( $type, $value, $rawTag ) {
+		$instance = new ResourceIdentifierStringValue( $type );
+		$instance->setUserValue( $value );
+
+		$wikiText = $instance->getShortWikiText( 'linker' );
+
+		$this->assertStringNotContainsString( $rawTag, $wikiText );
+		$this->assertStringContainsString( '&lt;', $wikiText );
+	}
+
+	public function markupCaptionProvider() {
+		// The DOI path keeps the value lower case, so a lower-case tag survives.
+		$provider['DOI with injected tag'] = [
+			'_sci_doi',
+			'10.1000/x <img src=x onerror="a()">',
+			'<img',
+		];
+
+		// PMCID and OLID upper-case the value, so the injected tag arrives upper case.
+		$provider['PMCID with injected tag'] = [
+			'_sci_pmcid',
+			'PMC1 <img src=x onerror=a()>',
+			'<IMG',
+		];
+
+		$provider['OLID with injected tag'] = [
+			'_sci_olid',
+			'OL1M <img src=x onerror=a()>',
+			'<IMG',
+		];
+
+		return $provider;
+	}
+
+	/**
 	 * @dataProvider outputFormattedTextProvider
 	 */
 	public function testOutputFormattedText( $type, $value, $format, $expectedWikiText, $expectedHtmlText ) {
