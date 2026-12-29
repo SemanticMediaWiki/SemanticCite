@@ -255,7 +255,18 @@ class CachedReferenceListOutputRenderer {
 	}
 
 	private function isCacheable( ?array $citationReferences ): bool {
-		return $citationReferences !== null && $this->contextInteractor->isOutputOfLatestRevision();
+		return $citationReferences !== null
+			&& $this->contextInteractor->isOutputOfLatestRevision()
+			&& $this->wasTouchedBeforeRequest();
+	}
+
+	/**
+	 * page_touched counts in seconds and htmlCacheUpdate jobs skip a page already
+	 * touched in the same second, so a list with the text from before a citation
+	 * change made in that second would never be dropped.
+	 */
+	private function wasTouchedBeforeRequest(): bool {
+		return $this->contextInteractor->getTitle()->getTouched() < $this->contextInteractor->getRequestTime();
 	}
 
 	private function renderReferenceList( string $references, ?array $citationReferences ): string {

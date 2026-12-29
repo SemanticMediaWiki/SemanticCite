@@ -56,6 +56,13 @@ class MediaWikiContextInteractor {
 	}
 
 	/**
+	 * @return string Start of the request in TS_MW format
+	 */
+	public function getRequestTime(): string {
+		return wfTimestamp( TS_MW, (int)$_SERVER['REQUEST_TIME'] );
+	}
+
+	/**
 	 * @since 1.0
 	 *
 	 * @param string $action

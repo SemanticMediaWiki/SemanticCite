@@ -20,6 +20,8 @@ use Wikimedia\ObjectCache\HashBagOStuff;
  */
 class CachedReferenceListOutputRendererTest extends \PHPUnit\Framework\TestCase {
 
+	private const TOUCHED = '20260101000000';
+
 	private $referenceListOutputRenderer;
 	private $contextInteractor;
 	private $namespaceExaminer;
@@ -178,18 +180,28 @@ class CachedReferenceListOutputRendererTest extends \PHPUnit\Framework\TestCase 
 		);
 	}
 
-	private function viewPage( HashBagOStuff $cache, string $renderedList, bool $isLatest = true, ?array $citationReferences = [] ): string {
+	public function testReferenceListOfAPageTouchedInTheSecondOfTheViewIsNotKept() {
+		$cache = new HashBagOStuff();
+		$this->viewPage( $cache, 'List with old text', requestTime: self::TOUCHED );
+
+		$this->assertSame( 'List with new text', $this->viewPage( $cache, 'List with new text' ) );
+	}
+
+	private function viewPage(
+		HashBagOStuff $cache, string $renderedList, bool $isLatest = true, ?array $citationReferences = [], string $requestTime = '20260101000001'
+	): string {
 		$title = $this->createStub( Title::class );
 		$title->method( 'getDBkey' )->willReturn( 'Foo' );
 		$title->method( 'getNamespace' )->willReturn( NS_MAIN );
 		$title->method( 'getLatestRevID' )->willReturn( 42 );
-		$title->method( 'getTouched' )->willReturn( '20260101000000' );
+		$title->method( 'getTouched' )->willReturn( self::TOUCHED );
 
 		$contextInteractor = $this->createStub( MediaWikiContextInteractor::class );
 		$contextInteractor->method( 'hasAction' )->willReturn( true );
 		$contextInteractor->method( 'getTitle' )->willReturn( $title );
 		$contextInteractor->method( 'getLanguageCode' )->willReturn( 'en' );
 		$contextInteractor->method( 'isOutputOfLatestRevision' )->willReturn( $isLatest );
+		$contextInteractor->method( 'getRequestTime' )->willReturn( $requestTime );
 		$contextInteractor->method( 'getCitationReferences' )->willReturn( $citationReferences );
 
 		$referenceListOutputRenderer = $this->createStub( ReferenceListOutputRenderer::class );
