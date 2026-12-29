@@ -3,6 +3,7 @@
 namespace SCI;
 
 use MediaWiki\MediaWikiServices;
+use SMW\CacheFactory;
 use SMW\Services\ServicesFactory as ApplicationFactory;
 use Wikimedia\ObjectCache\BagOStuff;
 use Wikimedia\ObjectCache\CachedBagOStuff;
@@ -25,7 +26,7 @@ class Setup {
 	public static function onExtensionFunction() {
 		// Require a global because MW's Special page is missing an interface
 		// to inject dependencies
-		$GLOBALS['scigCachePrefix'] = $GLOBALS['wgCachePrefix'] === false ? \MediaWiki\WikiMap\WikiMap::getCurrentWikiId() : $GLOBALS['wgCachePrefix'];
+		$GLOBALS['scigCachePrefix'] = CacheFactory::getCachePrefix();
 
 		$configuration = [
 			'numberOfReferenceListColumns'       => $GLOBALS['scigNumberOfReferenceListColumns'],
