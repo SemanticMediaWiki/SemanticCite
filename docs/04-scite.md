@@ -92,6 +92,9 @@ If `$GLOBALS['scigEnabledCitationTextChangeUpdateJob']` is set true then a chang
 a citation text clears the cached reference lists of the pages that reference the
 related citation resource and purges their HTML caches, so readers see the new text.
 
+A citation text that takes content from another page's citation, for example through `#ask`,
+does not update when that citation changes. Purge the page that defines the text to update it.
+
 ## Type assignment
 
 A type assignment is expected for each citation resource unless `$GLOBALS['scigEnabledStrictParserValidation']`
