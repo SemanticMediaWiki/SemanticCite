@@ -122,6 +122,27 @@ class ResourceIdentifierStringValueTest extends \PHPUnit\Framework\TestCase {
 		$this->assertStringNotContainsString( '<img', $html );
 	}
 
+	public function testPreferredCaptionEscapesMarkupInWikiText() {
+		$instance = new ResourceIdentifierStringValue( '_sci_doi' );
+		$instance->setUserValue( '10.1000/1<img' );
+		$instance->setOutputFormat( '-' );
+
+		$wikiText = $instance->getShortWikiText( 'linker' );
+
+		$this->assertStringNotContainsString( '<img', $wikiText );
+		$this->assertStringContainsString( '&lt;', $wikiText );
+	}
+
+	public function testNullLinkerEscapesMarkupInWikiText() {
+		$instance = new ResourceIdentifierStringValue( '_sci_doi' );
+		$instance->setUserValue( '10.1000/1<img' );
+
+		$wikiText = $instance->getShortWikiText();
+
+		$this->assertStringNotContainsString( '<img', $wikiText );
+		$this->assertStringContainsString( '&lt;', $wikiText );
+	}
+
 	public function rawHtmlReturnPathProvider() {
 		// A DOI caption that keeps the injected `<` (no whitespace or quote to end the match).
 		$payload = '10.1000/1<img';
