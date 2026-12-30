@@ -18,7 +18,9 @@ Released on December 29, 2026.
   ([GHSA-4vm7-cx5h-75m4](https://github.com/SemanticMediaWiki/SemanticCite/security/advisories/GHSA-4vm7-cx5h-75m4))
 * Fixed reference lists leaking between wikis that share a cache on MediaWiki 1.47: cached reference lists now carry
   the wiki's identifier in their cache key
-  ([GHSA-fvhr-2385-j43m](https://github.com/SemanticMediaWiki/SemanticCite/security/advisories/GHSA-fvhr-2385-j43m))
+  ([GHSA-fvhr-2385-j43m](https://github.com/SemanticMediaWiki/SemanticCite/security/advisories/GHSA-fvhr-2385-j43m)).
+  If your wiki already runs on 1.47, empty its cache after updating, or reference lists can be missing from pages:
+  `update.php` empties the database cache, but not memcached, Redis or APCu
 
 ## 5.0.1
 
