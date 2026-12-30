@@ -13,6 +13,12 @@ Not yet released.
   update on their own when that citation changes. Purge the page that defines such a text to update it
 * Fixed reference lists missing references. After upgrading, pages parsed by an earlier version can still miss some
   until they are parsed again. To have all pages parsed again at once, save `LocalSettings.php` right after upgrading
+* Fixed a stored cross-site scripting vulnerability through resource identifier property values such as DOI, PMCID and
+  OLID: these values are now escaped wherever Semantic Cite renders them
+  ([GHSA-4vm7-cx5h-75m4](https://github.com/SemanticMediaWiki/SemanticCite/security/advisories/GHSA-4vm7-cx5h-75m4))
+* Fixed reference lists leaking between wikis that share a cache on MediaWiki 1.47: cached reference lists now carry
+  the wiki's identifier in their cache key
+  ([GHSA-fvhr-2385-j43m](https://github.com/SemanticMediaWiki/SemanticCite/security/advisories/GHSA-fvhr-2385-j43m))
 
 ## 5.0.1
 
